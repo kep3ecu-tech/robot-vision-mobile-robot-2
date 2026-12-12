@@ -185,6 +185,8 @@ class SensorBase(ABC):
         Args:
             env_ids: The sensor ids to reset. Defaults to None.
         """
+        if not self._is_initialized:
+            return
         # Resolve sensor ids
         if env_ids is None:
             env_ids = slice(None)
@@ -195,14 +197,15 @@ class SensorBase(ABC):
         self._is_outdated[env_ids] = True
 
     def update(self, dt: float, force_recompute: bool = False):
+        if not self._is_initialized:
+            return
         # Update the timestamp for the sensors
         self._timestamp += dt
         self._is_outdated |= self._timestamp - self._timestamp_last_update + 1e-6 >= self.cfg.update_period
         # Update the buffers
-        # TODO (from @mayank): Why is there a history length here when it doesn't mean anything in the sensor base?!?
-        #   It is only for the contact sensor but there we should redefine the update function IMO.
         if force_recompute or self._is_visualizing or (self.cfg.history_length > 0):
             self._update_outdated_buffers()
+
 
     """
     Implementation specific.
@@ -283,6 +286,9 @@ class SensorBase(ABC):
 
     def _update_outdated_buffers(self):
         """Fills the sensor data for the outdated sensors."""
+        if not self._is_initialized:
+            self._initialize_impl()
+            self._is_initialized = True
         outdated_env_ids = self._is_outdated.nonzero().squeeze(-1)
         if len(outdated_env_ids) > 0:
             # obtain new data
@@ -291,3 +297,4 @@ class SensorBase(ABC):
             self._timestamp_last_update[outdated_env_ids] = self._timestamp[outdated_env_ids]
             # set outdated flag to false for the updated sensors
             self._is_outdated[outdated_env_ids] = False
+
